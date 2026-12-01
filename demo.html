@@ -1518,18 +1518,21 @@ function customIconForRecord(r){
   if (typeof r.markerImage === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(r.markerImage)) return {url:r.markerImage};
   return r.type==='baile' ? CUSTOM_MARKER_ICONS[r.id] : null;
 }
+function iconPercent(r){return Math.min(200,Math.max(50,Number(r.iconPercent)||100));}
 function markerIconForRecord(r, neighbors){
+  const scale=iconPercent(r)/100;
   const custom=customIconForRecord(r);
   if(custom){
     const columns=Math.ceil(Math.sqrt(neighbors.length));
+    const spacing=neighbors.reduce((largest,item)=>Math.max(largest,iconPercent(item)/100),0);
     const index=neighbors.indexOf(r);
     const row=Math.floor(index/columns);
     const rowLength=Math.min(columns,neighbors.length-row*columns);
-    const x=(index%columns-(rowLength-1)/2)*40;
-    const y=(row-(Math.ceil(neighbors.length/columns)-1)/2)*47;
-    return L.icon({iconUrl:custom.url,iconSize:[38,45],iconAnchor:[19-x,45-y],tooltipAnchor:[x,y-42],className:'bc-marker-custom'});
+    const x=(index%columns-(rowLength-1)/2)*40*spacing;
+    const y=(row-(Math.ceil(neighbors.length/columns)-1)/2)*47*spacing;
+    return L.icon({iconUrl:custom.url,iconSize:[38*scale,45*scale],iconAnchor:[19*scale-x,45*scale-y],tooltipAnchor:[x,y-42*scale],className:'bc-marker-custom'});
   }
-  return L.divIcon({className:`bc-marker ${r.type}`,html:`<span style="--marker:${esc(r.color)}" aria-hidden="true"></span>`,iconSize:[28,28],iconAnchor:[14,14]});
+  return L.divIcon({className:`bc-marker ${r.type}`,html:`<span style="--marker:${esc(r.color)};width:100%;height:100%" aria-hidden="true"></span>`,iconSize:[28*scale,28*scale],iconAnchor:[14*scale,14*scale]});
 }
 const memoryNames = {testimonio:'Testimonio',fotografia:'Fotografía',audio:'Audio',video:'Video',documento:'Documento'};
 let state=structuredClone(BC_SEED),connected=false,user=null,csrf='',map,clusters,customMarkersLayer,markers=new Map(),chapterIndex=0,calendarMonth=new Date().getMonth()+1,memoryType='all';
@@ -1545,7 +1548,7 @@ function art(source,decorative=false){
 }
 function safeHref(value){try{const u=new URL(value,location.href);return ['https:','http:'].includes(u.protocol)?value:'#';}catch{return '#';}}
 function options(items,value,emptyLabel){return `${emptyLabel!==undefined?`<option value="">${esc(emptyLabel)}</option>`:''}${items.map(i=>{const v=typeof i==='string'?i:i.value;const label=typeof i==='string'?i:i.label;return `<option value="${esc(v)}"${String(value)===String(v)?' selected':''}>${esc(label)}</option>`}).join('')}`;}
-function badge(r){const icon=customIconForRecord(r);if(icon)return `<span class="number-badge estandar-badge" role="img" aria-label="Estandarte de ${esc(r.name)}"><img src="${icon.url}" alt="" loading="lazy" decoding="async"></span>`;return `<span class="number-badge ${r.type}" style="--marker:${esc(r.color)}" aria-label="${r.type==='baile'?'Baile chino':'Festividad'}: ${esc(r.name)}"></span>`;}
+function badge(r){const icon=customIconForRecord(r);if(icon)return `<span class="number-badge estandar-badge" style="zoom:${iconPercent(r)/100}" role="img" aria-label="Estandarte de ${esc(r.name)}"><img src="${icon.url}" alt="" loading="lazy" decoding="async"></span>`;return `<span class="number-badge ${r.type}" style="zoom:${iconPercent(r)/100};--marker:${esc(r.color)}" aria-label="${r.type==='baile'?'Baile chino':'Festividad'}: ${esc(r.name)}"></span>`;}
 function sorted(records){return [...records].sort((a,b)=>a.commune.localeCompare(b.commune,'es')||a.name.localeCompare(b.name,'es'));}
 function filteredRecords(){return sorted(state.records.filter(r=>(filters.type==='all'||r.type===filters.type)&&(!filters.region||r.region===filters.region)&&(!filters.province||r.province===filters.province)&&(!filters.commune||r.communeCode===filters.commune)&&(!filters.month||(r.type==='fiesta'&&r.month===Number(filters.month)))&&(!filters.query||normalize([r.name,r.locality,r.commune,r.province,r.region].join(' ')).includes(normalize(filters.query)))));}
 function apiURL(path){return new URL(path.replace(/^\//,''),new URL('./',location.href));}
@@ -1677,10 +1680,16 @@ function attachPlaceEditor(form, record) {
  form.addEventListener('change',e=>{if(['precision','communeCode'].includes(e.target.name))queueMicrotask(()=>{if(lat.value&&lng.value){pin.setLatLng([+lat.value,+lng.value]);picker.panTo(pin.getLatLng());}});});
  const iconBox=document.createElement('section');
  iconBox.className='place-editor full';
- iconBox.innerHTML=`<h3>Ícono del mapa y la lista</h3><div class="icon-tools"><div id="marker-preview"></div><label>Elegir imagen<input id="marker-upload" type="file" accept="image/png,image/jpeg,image/webp"></label><button id="clear-marker" type="button">Volver al símbolo original</button></div><small role="status" id="marker-message"></small>`;
+ iconBox.innerHTML=`<h3>Ícono del mapa y la lista</h3><div class="icon-tools"><div id="marker-preview"></div><label>Elegir imagen<input id="marker-upload" type="file" accept="image/png,image/jpeg,image/webp"></label><button id="clear-marker" type="button">Volver al símbolo original</button></div><label for="icon-percent">Tamaño del ícono en el mapa y la lista · <output id="icon-percent-value"></output></label><input style="display:block;width:min(100%,320px)" type="range" id="icon-percent" name="iconPercent" min="50" max="200" step="5" value="${iconPercent(record)}"><small role="status" id="marker-message"></small>`;
  area.after(iconBox);
  let markerImage=record.markerImage||'';
- function paint(){form.dataset.markerImage=markerImage;$('#marker-preview',iconBox).innerHTML=badge({...record,markerImage});}
+ const size=$('#icon-percent',iconBox);
+ function paint(){
+  form.dataset.markerImage=markerImage;
+  $('#icon-percent-value',iconBox).textContent=size.value+' %';
+  $('#marker-preview',iconBox).innerHTML=badge({...record,markerImage,iconPercent:size.value});
+ }
+ size.addEventListener('input',paint);
  paint();
  const upload=$('#marker-upload',iconBox),status=$('#marker-message',iconBox),clear=$('#clear-marker',iconBox),save=form.querySelector('[type=submit]');
  clear.onclick=()=>{markerImage='';upload.value='';paint();status.textContent='Se usará el símbolo original al guardar.';};
