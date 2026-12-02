@@ -714,17 +714,20 @@ svg.leaflet-image-layer.leaflet-interactive path {
 .footer-contact{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:12px}
 .footer-contact #social-links:not(:empty){margin-top:14px}
 @media(max-width:760px){
- .site-footer .footer-top{grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center}
- .serpat-logo{width:clamp(60px,16vw,82px)}
- .project-credits{grid-column:1/-1;display:grid;row-gap:14px;border:0;border-top:1px solid #ffffff36;padding:18px 0 0;font-size:14px;line-height:1.4}
- .project-credits li,.project-credits li+li{margin:0;padding:0;background:none}
- .project-credits strong{display:block;margin-bottom:3px;color:#c5cfd4;font-size:11px;font-weight:600;letter-spacing:.045em}
- .project-credits strong::after{content:none}
- .project-credits a{display:block;width:fit-content;max-width:100%;padding:2px 0;text-decoration-color:#ffffff60}
- .project-credits a span,.project-credits .credit-and{display:none}
- .site-footer .footer-bottom{align-items:center;gap:12px}
+ .site-footer{padding:16px 0 10px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ .site-footer .footer-top{grid-template-columns:max-content max-content minmax(0,1fr);gap:clamp(4px,1.3vw,10px);padding-bottom:12px}
+ .footer-top .brand{gap:3px}
+ .footer-top .brand-art{width:clamp(9px,2.8vw,20px);height:auto;aspect-ratio:32/65}
+ .footer-top .brand strong{font-size:clamp(6px,1.55vw,11px);letter-spacing:.07em;white-space:nowrap}
+ .footer-top .brand small{font-size:clamp(4px,1vw,7px);letter-spacing:.06em;margin-top:2px;white-space:nowrap}
+ .serpat-logo{width:clamp(30px,9vw,65px)}
+ .project-credits{min-width:0;padding-left:clamp(5px,1.4vw,11px);font-size:clamp(9px,2.25vw,12px);line-height:1.27}
+ .project-credits li{padding-left:8px;background-size:5px auto;background-position:left .35em}
+ .project-credits li+li{margin-top:3px}
+ .project-credits strong{font-size:.95em;letter-spacing:0}
+ .project-credits a span{white-space:pre}
+ .site-footer .footer-bottom{align-items:center;gap:8px;padding-top:8px}
 }
-@media(min-width:520px) and (max-width:760px){.project-credits{grid-template-columns:1fr 1fr;column-gap:24px}}
 </style><script type="text/plain" id="software-notices">Leaflet.txt
 BSD 2-Clause License
 
