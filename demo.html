@@ -1693,7 +1693,14 @@ function hasMapPoint(record) {
  return record.type === 'baile' || record.precision === 'exacta';
 }
 function filteredRecords(){
- const mapped = state.records.filter(hasMapPoint).concat(festivalMapPoints);
+ const recordsById = new Map(state.records.map(record => [record.id, record]));
+ const sheetPoints = festivalMapPoints.map(point => {
+  const linked = recordsById.get(point.recordId);
+  if (!linked) return point;
+  return {...linked, ...point, markerImage:linked.markerImage, iconPercent:linked.iconPercent, color:linked.color,
+   commune:linked.commune, communeCode:linked.communeCode, province:linked.province, month:linked.month || point.month};
+ });
+ const mapped = state.records.filter(hasMapPoint).concat(sheetPoints);
  return sorted(mapped.filter(r=>(filters.type==='all'||r.type===filters.type)&&(!filters.region||r.region===filters.region)&&(!filters.province||r.province===filters.province)&&(!filters.commune||r.communeCode===filters.commune)&&(!filters.month||(r.type==='fiesta'&&r.month===Number(filters.month)))&&(!filters.query||normalize([r.name,r.locality,r.commune,r.province,r.region].join(' ')).includes(normalize(filters.query)))));}
 function apiURL(path){return new URL(path.replace(/^\//,''),new URL('./',location.href));}
 async function request(path,opts={}){return window.BC_DEMO_LOCAL.request(path,opts);}
