@@ -1617,6 +1617,20 @@ function moveRegionalChapter(contents) {
  contents.chapters = contents.chapters.filter(item => item !== chapter);
  return true;
 }
+function applyGuideNames(data){
+ const names = {
+  "source-2026-276": "Baile de La Gruta",
+  "source-2026-150": "Baile Sagrada Familia de Longotoma",
+  "source-2026-154": "Baile Santa Marta",
+  "source-2026-282": "Baile del Tebal",
+  "source-2026-266": "Baile Luz de la Carmelita de Petorquita",
+  "source-2026-401": "Baile de Puchuncaví",
+  "baile-2026-peregrino": "Baile Peregrino"
+};
+ for(const record of data.records){
+  if(record.type==='baile' && Object.hasOwn(names,record.id)) record.name=names[record.id];
+ }
+}
 function setUniformSize(data){
  for(const record of data.records) if(record.type==='baile') record.iconPercent='70';
 }
@@ -1628,6 +1642,7 @@ function removeDiscontinued(data){
 }
 removeDiscontinued(BC_SEED);
 setUniformSize(BC_SEED);
+applyGuideNames(BC_SEED);
 async function init(seed,CUSTOM_MARKER_ICONS){
  editorialChapters=copy(seed.contents.chapters);
  editorialSection=copy(seed.contents.sections.find(s=>s.id==='historia'));
@@ -1744,6 +1759,11 @@ async function init(seed,CUSTOM_MARKER_ICONS){
   await writeDB();
  }
  if (removeDiscontinued(session.state)) await writeDB();
+ if (!session.guideNamesV1) {
+  applyGuideNames(session.state);
+  session.guideNamesV1=true;
+  await writeDB();
+ }
  if (!session.bailesSize70V1) {
   setUniformSize(session.state);
   session.bailesSize70V1=true;
@@ -1873,6 +1893,8 @@ async function applyEditorialStory(){
     if(!value||value.version!==2||!value.state||!Array.isArray(value.state.records)||!value.state.contents||!Array.isArray(value.state.territories))throw new Error('El archivo no es un respaldo válido de esta demo.');
     session={version:2,updatedAt:new Date().toISOString(),state:copy(value.state),assets:copy(value.assets||[]),submissions:copy(value.submissions||[]),revisions:copy(value.revisions||[])};
     removeDiscontinued(session.state);
+    applyGuideNames(session.state);
+    session.guideNamesV1=true;
     setUniformSize(session.state);
     session.bailesSize70V1=true;
     moveRegionalChapter(session.state.contents);
