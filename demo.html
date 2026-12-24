@@ -2157,9 +2157,34 @@ function openRecord(id){
  const facts=[['Comuna',locationCommunes(r)],['Provincia',r.province],['Región',r.region],...(r.locality?[['Localidad',r.locality]]:[]),...(r.type==='baile' && r.precision==='localidad'?[['Ubicación','Referencia de localidad. Punto exacto pendiente de confirmación.']]:[]),...(r.type==='fiesta'&&r.month?[['Mes',months[r.month]]]:[]),...(r.date?[['Fecha',new Date(r.date+'T12:00:00').toLocaleDateString('es-CL')]]:[])];
  $('#record-detail').innerHTML=`${r.photoUrl?`<img class="detail-photo" src="${esc(r.photoUrl)}" alt="${esc(r.name)}">`:''}<header class="detail-head"><div class="record-ident">${badge(r)}<span>${r.type==='baile'?'Baile chino':'Fiesta'}</span></div><h2>${esc(r.name)}</h2><p>${esc(locationCommunes(r))} · ${esc(r.region)}</p></header><div class="detail-body"><dl class="detail-facts">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${paragraphs(r.history||r.description)}${r.videoUrl?`<a class="text-link" target="_blank" rel="noreferrer" href="${esc(safeHref(r.videoUrl))}">Ver video ↗</a>`:''}${associated.length?`<h3 class="detail-section-title">${r.type==='baile'?'Festividades asociadas':'Agrupaciones participantes'}</h3><div class="related-list">${associated.map(x=>`<button data-open-record="${esc(x.id)}">${badge(x)}${esc(x.name)} ↗</button>`).join('')}</div>`:''}${related.length?`<h3 class="detail-section-title">Del mismo territorio</h3><div class="related-list">${related.slice(0,8).map(x=>`<button data-open-record="${esc(x.id)}">${badge(x)}<span>${esc(x.name)}<small class="card-type">${x.type==='baile'?'Baile chino':'Fiesta'}</small></span> ↗</button>`).join('')}</div>`:''}${r.source?`<p class="source-link">Fuente: ${esc(r.source)}</p>`:''}</div><footer class="detail-actions">${hasMapPoint(r)?festivalLocations(r)||`<button class="button" data-locate="${esc(r.id)}">Ubicar en el mapa ↗</button>`:'<small>Sin coordenadas confirmadas</small>'}${user?`<button class="button secondary" data-edit-record="${esc(r.id)}">Editar ficha</button>`:''}</footer>`;showDialog('record-dialog');}
 function locateRecord(id){const r=mapRecords().find(record=>record.id===id);if(!r)return;Object.assign(filters,{type:r.type,region:r.region,province:r.province,commune:r.communeCode,query:'',month:''});renderFilterOptions();renderRecords(false);closeDialog('record-dialog');$('#mapa').scrollIntoView({behavior:'smooth'});setTimeout(()=>{map.invalidateSize();map.setView([r.lat,r.lng],13,{animate:false});const marker=markers.get(id);if(marker){if(r.type==='fiesta'||customIconForRecord(r))marker.openTooltip();else clusters.zoomToShowLayer(marker,()=>marker.openTooltip());}},250);}
+// Calendario de la infografía del 10 de diciembre. El mapa mantiene su registro independiente.
+const calendarFestivalIds=new Set([
+ "source-2026-61","source-2026-67","source-2026-69","source-2026-70","source-2026-76","source-2026-82",
+ "source-2026-83","source-2026-85","source-2026-86","source-2026-88","source-2026-90","source-2026-96",
+ "source-2026-102","source-2026-104","source-2026-105","source-2026-111","source-2026-112","source-2026-114",
+ "source-2026-124","source-2026-126","source-2026-134","source-2026-136","source-2026-169","source-2026-171",
+ "source-2026-172","source-2026-174","source-2026-176","source-2026-177","source-2026-179","source-2026-181",
+ "source-2026-188","source-2026-189","source-2026-191","source-2026-192","source-2026-193","source-2026-194",
+ "source-2026-196","source-2026-197","source-2026-198","source-2026-199","source-2026-201","source-2026-202",
+ "source-2026-204","source-2026-206","source-2026-208","source-2026-214","source-2026-215","source-2026-217",
+ "source-2026-224","source-2026-225","source-2026-227","source-2026-234","source-2026-235","source-2026-237",
+ "source-2026-239","source-2026-298","source-2026-300","source-2026-301","source-2026-303","source-2026-309",
+ "source-2026-311","source-2026-313","source-2026-315","source-2026-321","source-2026-323","source-2026-325",
+ "source-2026-327","source-2026-333","source-2026-339","source-2026-340","source-2026-341","source-2026-343",
+ "source-2026-345","source-2026-347","source-2026-349","source-2026-355","source-2026-357","source-2026-358",
+ "source-2026-361","source-2026-367","source-2026-369","source-2026-371","source-2026-372","source-2026-373",
+ "source-2026-375","source-2026-377","source-2026-379","source-2026-381","source-2026-382","source-2026-384",
+ "source-2026-386","source-2026-387","source-2026-388","source-2026-422","source-2026-424","source-2026-426",
+ "source-2026-427","source-2026-428","source-2026-429","source-2026-432","source-2026-439","source-2026-439-b",
+ "source-2026-445","source-2026-451","source-2026-458","source-2026-460","source-2026-461","source-2026-462",
+ "source-2026-463","source-2026-464","source-2026-465","source-2026-466","source-2026-467","source-2026-470",
+ "source-2026-471","source-2026-472","source-2026-473","source-2026-475","source-2026-476","source-2026-477",
+ "source-2026-478","source-2026-479","source-2026-480","source-2026-481","source-2026-483","source-2026-484",
+ "source-2026-486","source-2026-487","source-2026-489","source-2026-490","infografia-dic10-campos-ahumada","infografia-dic10-encuentro-olmue",
+ "infografia-dic10-lourdes-abril","infografia-dic10-cruz-pena","infografia-dic10-cruz-horcon","infografia-dic10-boco"
+]);
 function inCatalog(r){
- // Las fiestas añadidas desde el mapa entran al calendario al guardar con mes.
- return !r.mapOnly || (r.type==='fiesta' && Number(r.revision)>0 && Number.isInteger(r.month) && r.month>=1 && r.month<=12);
+ return r.type==='fiesta'?calendarFestivalIds.has(r.id):!r.mapOnly;
 }
 function renderCalendar(){const commune=$('#calendar-territory').value;const fiestas=state.records.filter(r=>inCatalog(r)&&r.type==='fiesta'&&(!commune||r.commune===commune));$('#calendar-months').innerHTML=months.slice(1).map((m,i)=>{const total=fiestas.filter(f=>f.month===i+1).length;return `<button data-month="${i+1}" class="${calendarMonth===i+1?'active':''}" aria-pressed="${calendarMonth===i+1}" aria-label="${m}: ${total} ${total===1?'fiesta':'fiestas'}"><span>${m.slice(0,3).toLocaleUpperCase('es-CL')}</span><small>${total} ${total===1?'fiesta':'fiestas'}</small></button>`;}).join('');const visible=sorted(fiestas.filter(f=>f.month===calendarMonth));$('#calendar-title').textContent=months[calendarMonth];$('#calendar-results').innerHTML=visible.length?visible.map(r=>`<article class="festival-card"><span class="card-type">${badge(r)}${r.date?esc(new Date(r.date+'T12:00:00').toLocaleDateString('es-CL')):esc(months[r.month])}</span><h4>${esc(r.name)}</h4><p>${esc(r.commune)}${r.locality?' · '+esc(r.locality):''}</p><div class="card-actions"><button data-open-record="${esc(r.id)}">Abrir ficha ↗</button>${hasMapPoint(r)?`<button data-locate="${esc(r.id)}">Ver en el mapa</button>`:'<small>Sin coordenadas confirmadas</small>'}</div></article>`).join(''):'<div class="empty-state">No hay celebraciones registradas para este mes y territorio.</div>'; }
 function fileData(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve({name:file.name,mime:file.type,data:String(reader.result).split(',')[1]});reader.onerror=()=>reject(new Error('No se pudo leer '+file.name));reader.readAsDataURL(file);});}
