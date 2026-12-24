@@ -2143,7 +2143,7 @@ function spreadSymbols(){
  for(const group of groups.values()){
   const loc=group[0].getLatLng(),pt=map.latLngToContainerPoint(loc);
   const maxHeight=45*factor*Math.max(...group.map(m=>iconPercent(m.bcRecord)))/100;
-  const step=Math.max(3,maxHeight*.18);
+  const step=Math.max(4,maxHeight*.24);
   let offset=[0,0];
   if(loc.lng< -71.32&&loc.lat> -33.13&&loc.lat< -32.18&&pt.x>=-50&&pt.y>=-50&&pt.x<size.x+50&&pt.y<size.y+50){
    shore ||= coastalLayout();
