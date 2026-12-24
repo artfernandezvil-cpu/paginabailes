@@ -1656,6 +1656,25 @@ function completeCalendarSymbols(session){
  session.calendarSymbolsV2=true;
  return true;
 }
+// Referencias comunales separadas. Las coordenadas confirmadas tienen prioridad.
+const referencePositions={"source-2026-83":["5705",-32.6278,-70.7158,-32.6278,-70.71548],"source-2026-90":["5705",-32.6278,-70.7158,-32.6278,-70.71612],"source-2026-188":["5401",-32.3536,-71.2719,-32.3536,-71.271581],"source-2026-189":["5401",-32.3536,-71.2719,-32.353343,-71.271801],"source-2026-196":["5401",-32.3536,-71.2719,-32.353441,-71.272158],"source-2026-197":["5401",-32.3536,-71.2719,-32.353759,-71.272158],"source-2026-198":["5401",-32.3536,-71.2719,-32.353857,-71.271801],"source-2026-369":["5803",-33.0089,-71.17,-33.0089,-71.169678],"source-2026-379":["5803",-33.0089,-71.17,-33.00863,-71.17],"source-2026-388":["5803",-33.0089,-71.17,-33.0089,-71.170322],"infografia-dic10-encuentro-olmue":["5803",-33.0089,-71.17,-33.00917,-71.17],"source-2026-298":["5506",-32.7358,-71.2078,-32.7358,-71.207479],"source-2026-301":["5506",-32.7358,-71.2078,-32.735566,-71.20796],"infografia-dic10-cruz-pena":["5506",-32.7358,-71.2078,-32.736034,-71.20796],"source-2026-341":["5501",-32.915,-71.2639,-32.915,-71.263579],"source-2026-347":["5501",-32.915,-71.2639,-32.91473,-71.2639],"source-2026-349":["5501",-32.915,-71.2639,-32.915,-71.264221],"infografia-dic10-boco":["5501",-32.915,-71.2639,-32.91527,-71.2639],"source-2026-355":["5802",-33.0028,-71.2608,-33.0028,-71.260478],"source-2026-382":["5802",-33.0028,-71.2608,-33.0028,-71.261122],"source-2026-427":["5107",-32.845,-71.4669,-32.845,-71.466579],"source-2026-428":["5107",-32.845,-71.4669,-32.844766,-71.467061],"source-2026-429":["5107",-32.845,-71.4669,-32.845234,-71.467061],"source-2026-466":["5105",-32.7478,-71.3978,-32.7478,-71.397479],"source-2026-484":["5105",-32.7478,-71.3978,-32.74753,-71.3978],"infografia-dic10-lourdes-abril":["5105",-32.7478,-71.3978,-32.7478,-71.398121],"infografia-dic10-cruz-horcon":["5105",-32.7478,-71.3978,-32.74807,-71.3978]};
+function placeReference(record,territory){
+ const p=referencePositions[record.id];
+ if(p && p[0]===territory.code && p[1]===territory.lat && p[2]===territory.lng){
+  record.originalCommunePoint={lat:p[1],lng:p[2]};
+  record.lat=p[3];record.lng=p[4];
+ }else{record.lat=territory.lat;record.lng=territory.lng;}
+}
+function separateReferences(session){
+ let changed=false;
+ for(const r of session.state.records){
+  const p=referencePositions[r.id];
+  if(!p||r.type!=='fiesta'||r.precision!=='comuna'||r.communeCode!==p[0]||r.lat!==p[1]||r.lng!==p[2])continue;
+  const t=session.state.territories.find(item=>item.code===r.communeCode);
+  if(t&&t.lat===p[1]&&t.lng===p[2]){placeReference(r,t);changed=true;}
+ }
+ return changed;
+}
 function syncOfficialCommunes(session){
  if(session.officialCommunesDec10V1) return false;
  const {records,territories}=session.state;
@@ -1874,6 +1893,7 @@ async function init(seed,CUSTOM_MARKER_ICONS,points){
  if(syncFestivalLocations(session,points)) await writeDB();
  if(syncDecemberCalendar(session)) await writeDB();
  if(syncOfficialCommunes(session)) await writeDB();
+ if(separateReferences(session)) await writeDB();
  if(completeCalendarSymbols(session)) await writeDB();
  if (!session.guideNamesV1) {
   applyGuideNames(session.state);
@@ -1909,7 +1929,7 @@ async function applyEditorialStory(){
   function revision(entity,key,previous){session.revisions.unshift({id:newId('rev'),entity,entity_key:key,created:new Date().toISOString(),previous:copy(previous)});session.revisions=session.revisions.slice(0,30);}
   function syncRecord(record){
     const territory=session.state.territories.find(t=>t.code===record.communeCode);
-    if(territory){record.commune=territory.name;record.province=territory.province;record.region=territory.region;if(record.precision==='comuna'){record.lat=territory.lat;record.lng=territory.lng;}}
+    if(territory){record.commune=territory.name;record.province=territory.province;record.region=territory.region;if(record.precision==='comuna')placeReference(record,territory);}
     record.status=record.status||'por_verificar';
     record.description=record.description||'';
     record.history=record.history||'';
@@ -2017,6 +2037,7 @@ async function applyEditorialStory(){
     syncDecemberCalendar(session);
     session.officialCommunesDec10V1=!!value.officialCommunesDec10V1;
     syncOfficialCommunes(session);
+    separateReferences(session);
     session.calendarSymbolsV2=!!value.calendarSymbolsV2;
     completeCalendarSymbols(session);
     applyGuideNames(session.state);
@@ -2171,7 +2192,7 @@ function mapRecords(){
  });
  return state.records.filter(record => hasMapPoint(record) && !linkedIds.has(record.id)).map(r=>{
   const t=communeReference(r);
-  return t?{...r,lat:t.lat,lng:t.lng}:r;
+  return t&&(!Number.isFinite(r.lat)||!Number.isFinite(r.lng))?{...r,lat:t.lat,lng:t.lng}:r;
  }).concat(sheetPoints);
 }
 function filteredRecords(){
