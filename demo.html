@@ -1617,6 +1617,20 @@ function moveRegionalChapter(contents) {
  contents.chapters = contents.chapters.filter(item => item !== chapter);
  return true;
 }
+function enableFestivalEditing(session,points){
+ if(session.editableFestivalsV1 || !points.length) return false;
+ const records=session.state.records;
+ for(const p of points){
+  if(p.recordId || p.primaryRecordId) continue;
+  const existing=records.find(r=>r.id===p.id);
+  if(existing){existing.mapOnly=true;continue;}
+  const {relatedIds,sheetRow,description,...fields}=p;
+  records.push({...fields,mapOnly:true,precision:'exacta',history:description||'',description:'',
+    date:'',source:'',photoUrl:'',videoUrl:'',participantIds:[],revision:0,markerImage:'',iconPercent:'70'});
+ }
+ session.editableFestivalsV1=true;
+ return true;
+}
 function syncFestivalLocations(session,points){
  if(session.linkFestivalPlacesV2) return false;
  for(const point of points){
@@ -1711,7 +1725,7 @@ async function init(seed,CUSTOM_MARKER_ICONS,points){
  }
  if (!session.originalFestivalRegisterDec02) {
   const importedExtras = new Set(["fiesta-excel-fila-2","fiesta-excel-fila-5","fiesta-excel-fila-8","fiesta-excel-fila-10","fiesta-excel-fila-11","fiesta-excel-fila-12","fiesta-excel-fila-14","fiesta-excel-fila-18","fiesta-excel-fila-21","fiesta-excel-fila-23","fiesta-excel-fila-35","fiesta-excel-fila-38","fiesta-excel-fila-39","fiesta-excel-fila-41","fiesta-excel-fila-47","fiesta-excel-fila-48","fiesta-excel-fila-49","fiesta-excel-fila-70","fiesta-excel-fila-71","fiesta-excel-fila-74","fiesta-excel-fila-76","fiesta-excel-fila-78","fiesta-excel-fila-80","fiesta-excel-fila-81","fiesta-excel-fila-83","fiesta-excel-fila-85","fiesta-excel-fila-86","fiesta-excel-fila-89","fiesta-excel-fila-97","fiesta-excel-fila-98","fiesta-excel-fila-99","fiesta-excel-fila-100","fiesta-excel-fila-111","fiesta-excel-fila-123","fiesta-excel-fila-125","fiesta-excel-fila-126","fiesta-excel-fila-131","fiesta-excel-fila-132"]);
-  session.state.records = session.state.records.filter(r => !importedExtras.has(r.id));
+  session.state.records = session.state.records.filter(r => r.mapOnly || !importedExtras.has(r.id));
   session.state.layers = (session.state.layers || []).filter(item => item.id !== 'fiestas-excel-valparaiso');
   session.originalFestivalRegisterDec02 = true;
   await writeDB();
@@ -1782,6 +1796,7 @@ async function init(seed,CUSTOM_MARKER_ICONS,points){
  }
  if (removeDiscontinued(session.state)) await writeDB();
  if (applyFestivalIcons(session)) await writeDB();
+ if(enableFestivalEditing(session,points)) await writeDB();
  if(syncFestivalLocations(session,points)) await writeDB();
  if (!session.guideNamesV1) {
   applyGuideNames(session.state);
@@ -1918,6 +1933,8 @@ async function applyEditorialStory(){
     session={version:2,updatedAt:new Date().toISOString(),state:copy(value.state),assets:copy(value.assets||[]),submissions:copy(value.submissions||[]),revisions:copy(value.revisions||[])};
     removeDiscontinued(session.state);
     applyFestivalIcons(session);
+    session.editableFestivalsV1=!!value.editableFestivalsV1;
+    enableFestivalEditing(session,points);
     syncFestivalLocations(session,points);
     applyGuideNames(session.state);
     session.guideNamesV1=true;
@@ -1995,7 +2012,7 @@ function hasMapPoint(record) {
 function mapRecords(){
  const linkedIds = new Set(festivalMapPoints.map(point => point.recordId));
  const recordsById = new Map(state.records.map(record => [record.id, record]));
- const sheetPoints = festivalMapPoints.map(point => {
+ const sheetPoints = festivalMapPoints.filter(p=>p.recordId||p.primaryRecordId).map(point => {
   const linked = recordsById.get(point.recordId);
   if (!linked) {
    const parent=recordsById.get(point.primaryRecordId);
@@ -2038,10 +2055,11 @@ function renderSite(){
  $$('.extra-section').forEach(n=>n.remove());
  for(const s of extraSections){if(!s.visible)continue;const el=document.createElement('section');el.id=s.id;el.className='extra-section page-width';el.innerHTML=`<p class="eyebrow">${esc(s.kicker)}</p><div class="${s.image?'extra-layout':''}"><div><h2>${esc(s.title)}</h2>${paragraphs(s.body)}</div>${s.image?`<img src="${esc(s.image)}" alt="${esc(s.imageAlt||s.title)}" loading="lazy">`:''}</div>`;container.append(el);}
  for(const s of sections)$$(`a[href="#${s.id}"]`).forEach(a=>a.hidden=!s.visible);
- const bailes=state.records.filter(r=>r.type==='baile').length,fiestas=state.records.length-bailes,communes=new Set(state.records.map(r=>r.communeCode)).size;
+ const catalog=state.records.filter(r=>!r.mapOnly);
+ const bailes=catalog.filter(r=>r.type==='baile').length,fiestas=catalog.length-bailes,communes=new Set(catalog.map(r=>r.communeCode)).size;
  $('#stats').innerHTML=`<div class="stat"><strong>${bailes}</strong><span>Bailes en el registro</span></div><div class="stat"><strong>${fiestas}</strong><span>Fiestas y celebraciones</span></div><div class="stat"><strong>${communes}</strong><span>Comunas del recorrido</span></div><span class="stats-label">ARCHIVO TERRITORIAL · CHILE</span>`;
  renderStory();renderFilterOptions();
- const territoryValue=$('#calendar-territory').value;$('#calendar-territory').innerHTML=options([...new Set(state.records.map(r=>r.commune))].sort((a,b)=>a.localeCompare(b,'es')),territoryValue,'Todas las comunas');
+ const territoryValue=$('#calendar-territory').value;$('#calendar-territory').innerHTML=options([...new Set(catalog.map(r=>r.commune))].sort((a,b)=>a.localeCompare(b,'es')),territoryValue,'Todas las comunas');
  if(map)setTimeout(()=>map.invalidateSize(),80);
 }
 function renderStory(){const chapters=state.contents.chapters;chapterIndex=Math.min(chapterIndex,chapters.length-1);$('#story-tabs').innerHTML=chapters.map((c,i)=>`<button role="tab" id="chapter-${i}" aria-controls="story-panel" aria-selected="${i===chapterIndex}" data-chapter="${i}" class="${i===chapterIndex?'active':''}">${esc(c.label)}</button>`).join('');const c=chapters[chapterIndex];$('#story-panel').setAttribute('aria-labelledby','chapter-'+chapterIndex);$('#story-panel').innerHTML=`<h3>${esc(c.title)}</h3>${storyParagraphs(c.body)}${c.source?`<a class="source-link" href="${esc(safeHref(c.source))}" target="_blank" rel="noreferrer">${esc(c.sourceLabel||'Consultar fuente')} ↗</a>`:''}`;}
@@ -2095,21 +2113,13 @@ function festivalLocations(r){
 function openRecord(id){
  const secondary=festivalMapPoints.find(p=>p.id===id&&p.primaryRecordId);
  if(secondary) id=secondary.primaryRecordId;
- const point = festivalMapPoints.find(p => p.id === id || p.recordId === id);
+ const point = festivalMapPoints.find(p => p.recordId === id);
  const linked = point?.recordId && state.records.find(r => r.id === point.recordId);
- if (point && !linked) {
-  const nearby = (point.relatedIds || []).map(key => state.records.find(r => r.id === key)).filter(Boolean);
-  const links = nearby.map(r => `<button data-open-record="${esc(r.id)}">${badge(r)}<span>${esc(r.name)}<small class="card-type">${esc(r.commune)}</small></span> ↗</button>`).join('');
-  const facts = [['Comuna',point.commune],['Provincia',point.province],['Región',point.region],['Localidad',point.locality],['Mes',point.month ? months[point.month] : '']].filter(([,value])=>Boolean(value));
-  $('#record-detail').innerHTML = `<header class="detail-head"><div class="record-ident">${badge(point)}<span>Fiesta</span></div><h2>${esc(point.name)}</h2><p>${esc([point.commune,point.region].filter(Boolean).join(' · '))}</p></header><div class="detail-body"><dl class="detail-facts">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${paragraphs(point.description)}${links ? `<h3 class="detail-section-title">Fichas de referencia del sector</h3><div class="related-list">${links}</div>` : ''}<p class="source-link">Fuente: Planilla de fiestas de Valparaíso · fila ${point.sheetRow}</p></div><footer class="detail-actions"><button class="button" data-locate="${esc(point.id)}">Ubicar en el mapa ↗</button></footer>`;
-  showDialog('record-dialog');
-  return;
- }
- const r=linked ? {...linked,lat:point.lat,lng:point.lng,precision:'exacta'} : state.records.find(x=>x.id===id);if(!r)return;const related=sorted(state.records.filter(x=>x.communeCode===r.communeCode&&x.id!==r.id));const associated=r.type==='baile'?state.records.filter(f=>f.type==='fiesta'&&(f.participantIds||[]).includes(r.id)):state.records.filter(b=>(r.participantIds||[]).includes(b.id));
- const facts=[['Comuna',locationCommunes(r)],...(point?.sheetRow===97?[['Ubicación','Punto de la planilla para la Fiesta 16 de Julio. Su correspondencia con Zulema está por confirmar.']]:[]),['Provincia',r.province],['Región',r.region],...(r.locality?[['Localidad',r.locality]]:[]),...(r.type==='baile' && r.precision==='localidad'?[['Ubicación','Referencia de localidad. Punto exacto pendiente de confirmación.']]:[]),...(r.type==='fiesta'&&r.month?[['Mes',months[r.month]]]:[]),...(r.date?[['Fecha',new Date(r.date+'T12:00:00').toLocaleDateString('es-CL')]]:[])];
+ const r=linked ? {...linked,lat:point.lat,lng:point.lng,precision:'exacta'} : state.records.find(x=>x.id===id);if(!r)return;const related=sorted(state.records.filter(x=>!x.mapOnly&&x.communeCode===r.communeCode&&x.id!==r.id));const associated=r.type==='baile'?state.records.filter(f=>f.type==='fiesta'&&(f.participantIds||[]).includes(r.id)):state.records.filter(b=>(r.participantIds||[]).includes(b.id));
+ const facts=[['Comuna',locationCommunes(r)],['Provincia',r.province],['Región',r.region],...(r.locality?[['Localidad',r.locality]]:[]),...(r.type==='baile' && r.precision==='localidad'?[['Ubicación','Referencia de localidad. Punto exacto pendiente de confirmación.']]:[]),...(r.type==='fiesta'&&r.month?[['Mes',months[r.month]]]:[]),...(r.date?[['Fecha',new Date(r.date+'T12:00:00').toLocaleDateString('es-CL')]]:[])];
  $('#record-detail').innerHTML=`${r.photoUrl?`<img class="detail-photo" src="${esc(r.photoUrl)}" alt="${esc(r.name)}">`:''}<header class="detail-head"><div class="record-ident">${badge(r)}<span>${r.type==='baile'?'Baile chino':'Fiesta'}</span></div><h2>${esc(r.name)}</h2><p>${esc(locationCommunes(r))} · ${esc(r.region)}</p></header><div class="detail-body"><dl class="detail-facts">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${paragraphs(r.history||r.description)}${r.videoUrl?`<a class="text-link" target="_blank" rel="noreferrer" href="${esc(safeHref(r.videoUrl))}">Ver video ↗</a>`:''}${associated.length?`<h3 class="detail-section-title">${r.type==='baile'?'Festividades asociadas':'Agrupaciones participantes'}</h3><div class="related-list">${associated.map(x=>`<button data-open-record="${esc(x.id)}">${badge(x)}${esc(x.name)} ↗</button>`).join('')}</div>`:''}${related.length?`<h3 class="detail-section-title">Del mismo territorio</h3><div class="related-list">${related.slice(0,8).map(x=>`<button data-open-record="${esc(x.id)}">${badge(x)}<span>${esc(x.name)}<small class="card-type">${x.type==='baile'?'Baile chino':'Fiesta'}</small></span> ↗</button>`).join('')}</div>`:''}${r.source?`<p class="source-link">Fuente: ${esc(r.source)}</p>`:''}</div><footer class="detail-actions">${hasMapPoint(r)?festivalLocations(r)||`<button class="button" data-locate="${esc(r.id)}">Ubicar en el mapa ↗</button>`:'<small>Ubicación exacta pendiente</small>'}${user?`<button class="button secondary" data-edit-record="${esc(r.id)}">Editar ficha</button>`:''}</footer>`;showDialog('record-dialog');}
 function locateRecord(id){const r=mapRecords().find(record=>record.id===id);if(!r)return;Object.assign(filters,{type:r.type,region:r.region,province:r.province,commune:r.communeCode,query:'',month:''});renderFilterOptions();renderRecords(false);closeDialog('record-dialog');$('#mapa').scrollIntoView({behavior:'smooth'});setTimeout(()=>{map.invalidateSize();map.setView([r.lat,r.lng],13,{animate:false});const marker=markers.get(id);if(marker){if(r.type==='fiesta'||customIconForRecord(r))marker.openTooltip();else clusters.zoomToShowLayer(marker,()=>marker.openTooltip());}},250);}
-function renderCalendar(){const commune=$('#calendar-territory').value;const fiestas=state.records.filter(r=>r.type==='fiesta'&&(!commune||r.commune===commune));$('#calendar-months').innerHTML=months.slice(1).map((m,i)=>{const total=fiestas.filter(f=>f.month===i+1).length;return `<button data-month="${i+1}" class="${calendarMonth===i+1?'active':''}" aria-pressed="${calendarMonth===i+1}" aria-label="${m}: ${total} ${total===1?'fiesta':'fiestas'}"><span>${m.slice(0,3).toLocaleUpperCase('es-CL')}</span><small>${total} ${total===1?'fiesta':'fiestas'}</small></button>`;}).join('');const visible=sorted(fiestas.filter(f=>f.month===calendarMonth));$('#calendar-title').textContent=months[calendarMonth];$('#calendar-results').innerHTML=visible.length?visible.map(r=>`<article class="festival-card"><span class="card-type">${badge(r)}${r.date?esc(new Date(r.date+'T12:00:00').toLocaleDateString('es-CL')):esc(months[r.month])}</span><h4>${esc(r.name)}</h4><p>${esc(r.commune)}${r.locality?' · '+esc(r.locality):''}</p><div class="card-actions"><button data-open-record="${esc(r.id)}">Abrir ficha ↗</button>${hasMapPoint(r)?`<button data-locate="${esc(r.id)}">Ver en el mapa</button>`:'<small>Ubicación exacta pendiente</small>'}</div></article>`).join(''):'<div class="empty-state">No hay celebraciones registradas para este mes y territorio.</div>'; }
+function renderCalendar(){const commune=$('#calendar-territory').value;const fiestas=state.records.filter(r=>!r.mapOnly&&r.type==='fiesta'&&(!commune||r.commune===commune));$('#calendar-months').innerHTML=months.slice(1).map((m,i)=>{const total=fiestas.filter(f=>f.month===i+1).length;return `<button data-month="${i+1}" class="${calendarMonth===i+1?'active':''}" aria-pressed="${calendarMonth===i+1}" aria-label="${m}: ${total} ${total===1?'fiesta':'fiestas'}"><span>${m.slice(0,3).toLocaleUpperCase('es-CL')}</span><small>${total} ${total===1?'fiesta':'fiestas'}</small></button>`;}).join('');const visible=sorted(fiestas.filter(f=>f.month===calendarMonth));$('#calendar-title').textContent=months[calendarMonth];$('#calendar-results').innerHTML=visible.length?visible.map(r=>`<article class="festival-card"><span class="card-type">${badge(r)}${r.date?esc(new Date(r.date+'T12:00:00').toLocaleDateString('es-CL')):esc(months[r.month])}</span><h4>${esc(r.name)}</h4><p>${esc(r.commune)}${r.locality?' · '+esc(r.locality):''}</p><div class="card-actions"><button data-open-record="${esc(r.id)}">Abrir ficha ↗</button>${hasMapPoint(r)?`<button data-locate="${esc(r.id)}">Ver en el mapa</button>`:'<small>Ubicación exacta pendiente</small>'}</div></article>`).join(''):'<div class="empty-state">No hay celebraciones registradas para este mes y territorio.</div>'; }
 function fileData(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve({name:file.name,mime:file.type,data:String(reader.result).split(',')[1]});reader.onerror=()=>reject(new Error('No se pudo leer '+file.name));reader.readAsDataURL(file);});}
 
 // Administration is authenticated by the server. The standalone HTML never simulates a private session.
@@ -2192,8 +2202,15 @@ function attachPlaceEditor(form, record) {
    markerImage=canvas.toDataURL('image/png');paint();status.textContent='Imagen lista. Presiona Guardar ficha.';
   }catch(err){status.textContent='No se pudo cargar la imagen. Usa PNG, JPG o WebP.';}finally{URL.revokeObjectURL(src);save.disabled=clear.disabled=upload.disabled=false;}
  };
- requestAnimationFrame(()=>picker.invalidateSize());
- $('#editor-dialog').addEventListener('close',()=>picker.remove(),{once:true});
+ const dialog=$('#editor-dialog');
+ const frame=requestAnimationFrame(()=>{if(form.isConnected && dialog.open) picker.invalidateSize();});
+ function disposePicker(){
+  if(dialog.open && form.isConnected) return;
+  cancelAnimationFrame(frame);
+  dialog.removeEventListener('close',disposePicker);
+  picker.remove();
+ }
+ dialog.addEventListener('close',disposePicker);
 }
 function openEditor(id='',kind='baile'){const original=state.records.find(r=>r.id===id);const defaultT=state.territories.find(t=>t.code===filters.commune)||state.territories.find(t=>t.name==='Putaendo')||state.territories[0];const r=original||{type:kind,name:'',communeCode:defaultT.code,locality:'',lat:defaultT.lat,lng:defaultT.lng,precision:'comuna',month:0,date:'',history:'',source:'',photoUrl:'',videoUrl:'',color:'',participantIds:[],revision:0};const baileRelations=state.records.filter(f=>f.type==='fiesta'&&(f.participantIds||[]).includes(id)).map(f=>f.id);const possible=sorted(state.records.filter(x=>x.type!==(r.type)));$('#editor-body').innerHTML=`<form id="record-editor" data-record-id="${esc(id)}" data-type="${r.type}" data-revision="${r.revision}"><header class="editor-header"><h2>${id?'Editar':'Agregar'} ${r.type==='baile'?'baile':'fiesta'}</h2><button type="button" data-close="editor-dialog" aria-label="Cerrar editor">×</button></header><div class="editor-content"><div class="form-grid">${field('Nombre *','name',r.name,{full:true,required:true})}${field('Comuna *','communeCode',r.communeCode,{optionsHTML:options([...state.territories].sort((a,b)=>a.name.localeCompare(b.name,'es')).map(t=>({value:t.code,label:`${t.name} · ${t.region}`})),r.communeCode,'Sin comuna indicada')})}${field('Localidad','locality',r.locality)}${field('Precisión de la ubicación','precision',r.precision,{optionsHTML:options([{value:'comuna',label:'Referencia comunal'},{value:'localidad',label:'Referencia de localidad'},{value:'exacta',label:'Coordenadas del lugar'}],r.precision)})}${field('Color de la ficha','color',r.color||'#ad4c34',{type:'color',attributes:!id?'data-auto-color="true"':''})}${field('Latitud','lat',r.lat,{type:'number',attributes:'step="any" min="-90" max="90" required'})}${field('Longitud','lng',r.lng,{type:'number',attributes:'step="any" min="-180" max="180" required'})}${r.type==='fiesta'?field('Mes','month',r.month,{optionsHTML:options(months.map((m,i)=>({value:i,label:m})),r.month)})+field('Fecha exacta, si está confirmada','date',r.date,{type:'date'}):''}${field('Historia y antecedentes','history',r.history||r.description,{full:true,textarea:true})}${field('Fuente de la información','source',r.source,{full:true})}${field('Imagen de la ficha','photoUrl',r.photoUrl,{full:true})}<label class="full">Cargar imagen<input type="file" id="record-photo-upload" accept="image/png,image/jpeg,image/webp"></label>${field('Enlace de video','videoUrl',r.videoUrl,{full:true,type:'url'})}<div class="full"><label for="participant-search">${r.type==='fiesta'?'Agrupaciones participantes':'Fiestas en que participa'}</label><small>Marca solo relaciones conocidas o confirmadas por la agrupación.</small><input type="search" id="participant-search" placeholder="Buscar una asociación"><div class="participants">${possible.map(x=>`<label data-participant-name="${esc(normalize(x.name+' '+x.commune))}"><input type="checkbox" name="relations" value="${esc(x.id)}" ${(r.type==='fiesta'?(r.participantIds||[]):baileRelations).includes(x.id)?'checked':''}><span>${esc(x.name)} · ${esc(x.commune)}</span></label>`).join('')}</div></div></div><p class="form-status" id="editor-status" role="alert"></p></div><footer class="editor-footer"><button type="button" data-close="editor-dialog">Cancelar</button><button class="button" type="submit">Guardar ficha</button></footer></form>`;showDialog('editor-dialog');attachPlaceEditor($('#record-editor'),r);}
 async function saveRecord(event){event.preventDefault();const form=event.target;if(!form.reportValidity())return;const button=$('button[type=submit]',form),r=Object.fromEntries(new FormData(form));r.markerImage=form.dataset.markerImage||'';r.type=form.dataset.type;r.revision=Number(form.dataset.revision);r.lat=Number(r.lat);r.lng=Number(r.lng);r.month=Number(r.month||0);r[r.type==='fiesta'?'participantIds':'fiestaIds']=[...new FormData(form).getAll('relations')];delete r.relations;if(!form.dataset.recordId&&form.elements.color.dataset.autoColor==='true')delete r.color;button.disabled=true;try{await request('/api/admin/records'+(form.dataset.recordId?'/'+form.dataset.recordId:''),{method:form.dataset.recordId?'PUT':'POST',body:r});closeDialog('editor-dialog');await refresh();if($('#admin-dialog').open)renderAdminPage();toast('Ficha guardada en este navegador.');}catch(error){$('#editor-status').textContent=error.message;}finally{button.disabled=false;}}
