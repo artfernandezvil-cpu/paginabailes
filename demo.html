@@ -1631,6 +1631,20 @@ function moveRegionalChapter(contents) {
  contents.chapters = contents.chapters.filter(item => item !== chapter);
  return true;
 }
+function syncOfficialCommunes(session){
+ if(session.officialCommunesDec10V1) return false;
+ const {records,territories}=session.state;
+ // Infografía oficial del 10 de diciembre. Conservar los puntos exactos del Excel.
+ for(const [line,previous,code] of [[169,'5404','5402'],[445,'5109','5103'],[432,'5107','5501'],[382,'5803','5802']]){
+  const r=records.find(item=>item.id==='source-2026-'+line && item.type==='fiesta');
+  const t=territories.find(item=>item.code===code);
+  if(!r || !t || r.communeCode!==previous) continue;
+  Object.assign(r,{commune:t.name,communeCode:t.code,province:t.province,region:t.region});
+  if(r.precision==='comuna') Object.assign(r,{lat:t.lat,lng:t.lng});
+ }
+ session.officialCommunesDec10V1=true;
+ return true;
+}
 function syncDecemberCalendar(session){
  if(session.calendarDec10V1) return false;
  const {records,territories}=session.state;
@@ -1834,6 +1848,7 @@ async function init(seed,CUSTOM_MARKER_ICONS,points){
  if(enableFestivalEditing(session,points)) await writeDB();
  if(syncFestivalLocations(session,points)) await writeDB();
  if(syncDecemberCalendar(session)) await writeDB();
+ if(syncOfficialCommunes(session)) await writeDB();
  if (!session.guideNamesV1) {
   applyGuideNames(session.state);
   session.guideNamesV1=true;
@@ -1974,6 +1989,8 @@ async function applyEditorialStory(){
     syncFestivalLocations(session,points);
     session.calendarDec10V1=!!value.calendarDec10V1;
     syncDecemberCalendar(session);
+    session.officialCommunesDec10V1=!!value.officialCommunesDec10V1;
+    syncOfficialCommunes(session);
     applyGuideNames(session.state);
     session.guideNamesV1=true;
     setUniformSize(session.state);
