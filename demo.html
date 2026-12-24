@@ -2093,36 +2093,18 @@ function spreadSymbols(){
  if(!map||!markers.size)return;
  const size=map.getSize(),zoom=map.getZoom();
  const factor=markers.size>180&&size.x<480&&zoom<9?.46:markers.size<18?1:Math.min(1,Math.max(.48,.55+(zoom-8)*.13));
- const occupied=[],groups=new Map();
+ const groups=new Map();
  for(const m of markers.values()){
-  const key=m.getLatLng().toString(8);
+  const p=m.getLatLng(),key=p.lat+','+p.lng;
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push(m);
  }
- const offsets=[[0,0]];
- for(let ring=1;ring<=32;ring++)for(let i=-ring;i<=ring;i++){
-  offsets.push([i,-ring],[i,ring]);
-  if(Math.abs(i)<ring)offsets.push([-ring,i],[ring,i]);
- }
- offsets.sort((a,b)=>a[0]**2+1.15*a[1]**2-b[0]**2-1.15*b[1]**2);
- for(const group of [...groups.values()].sort((a,b)=>b.length-a.length)){
-  const point=map.latLngToContainerPoint(group[0].getLatLng());
+ for(const group of groups.values()){
   const step=Math.ceil(Math.max(...group.map(m=>iconPercent(m.bcRecord)))*factor*.38)+3;
-  const cols=group.length<=3?group.length:Math.ceil(Math.sqrt(group.length));
   group.forEach((m,i)=>{
    const scale=iconPercent(m.bcRecord)*factor/100;
    const w=38*scale,h=45*scale;
-   const row=Math.floor(i/cols),n=Math.min(cols,group.length-row*cols);
-   let x=(i%cols-(n-1)/2)*step,y=(row-(Math.ceil(group.length/cols)-1)/2)*step*1.2;
-   if(point.x>=0&&point.y>=0&&point.x<=size.x&&point.y<=size.y){
-    for(const [a,b] of offsets){
-     const cx=point.x+x+a*(w+3)/2,cy=point.y+y+b*(h+3)/2;
-     if(cx<w/2+2||cy<h/2+2||cx>size.x-w/2-2||cy>size.y-h/2-16||(cx<50+w/2&&cy<86+h/2))continue;
-     if(occupied.some(o=>Math.abs(o.cx-cx)<(w+o.w)/2+1.5&&Math.abs(o.cy-cy)<(h+o.h)/2+1.5))continue;
-     x=cx-point.x;y=cy-point.y;
-     occupied.push({cx,cy,w,h});break;
-    }
-   }
+   const x=(i-(group.length-1)/2)*step,y=0;
    const icon=customIconForRecord(m.bcRecord);
    if(icon)m.setIcon(L.icon({iconUrl:icon.url,iconSize:[w,h],iconAnchor:[w/2-x,h/2-y],tooltipAnchor:[x,y-h/2],className:'bc-marker-custom'}));
   });
@@ -2173,6 +2155,15 @@ function communeReference(r){
 function hasMapPoint(record) {
  return record.type === 'baile' || record.precision === 'exacta' || !!communeReference(record);
 }
+// Dos fichas antiguas guardaban la segunda sede en vez de la principal.
+function primaryLocation(r,point){
+ if(!r||!point)return r;
+ const legacy=festivalMapPoints.find(p=>p.primaryRecordId===r.id);
+ const originallySecondary=legacy&&r.lat===legacy.lat&&r.lng===legacy.lng;
+ if(r.precision==='exacta' && (!originallySecondary||r.manualLocation) &&
+    Number.isFinite(r.lat)&&Number.isFinite(r.lng))return r;
+ return {...r,lat:point.lat,lng:point.lng,precision:'exacta'};
+}
 function mapRecords(){
  const linkedIds = new Set(festivalMapPoints.map(point => point.recordId));
  const recordsById = new Map(state.records.map(record => [record.id, record]));
@@ -2183,7 +2174,7 @@ function mapRecords(){
    if(!parent) return point;
    return {...parent,...point,name:parent.name,placeName:point.name,precision:'exacta',month:parent.month||point.month};
   }
-  return {...linked, lat:point.lat, lng:point.lng, precision:'exacta', month:linked.month || point.month};
+  return {...primaryLocation(linked,point),month:linked.month||point.month};
  });
  return state.records.filter(record => hasMapPoint(record) && !linkedIds.has(record.id)).map(r=>{
   const t=communeReference(r);
@@ -2323,7 +2314,7 @@ function renderRecords(fit=true){const records=filteredRecords();
   }
  }
  $('#map-results').innerHTML=records.length?[...cards.values()].map(recordCard).join(''):'<div class="empty-state">No hay coincidencias. Prueba otro nombre o territorio.</div>';$('#results-count').innerHTML=`<strong>${records.length}</strong> ${records.length===1?'punto':'puntos'}`;$('#map-location').textContent=filters.commune?state.territories.find(t=>t.code===filters.commune)?.name:filters.province||'V Región · Valparaíso';if(map){clusters.clearLayers();customMarkersLayer?.clearLayers();markers.clear();
-for(const r of records){const custom=Boolean(customIconForRecord(r));const marker=L.marker([r.lat,r.lng],{title:r.name,alt:r.name,icon:markerIconForRecord(r,[r]),pane:'markerPane'});marker.bindTooltip(`${esc(r.name)}${r.precision==="localidad"?" · Ubicación aproximada":""}`,{direction:'top',offset:[0,custom?0:-14]});marker.on('click',()=>openRecord(r.id));marker.bcRecord=r;clusters.addLayer(marker);markers.set(r.id,marker);}if(fit&&records.length)fitRecords(records);spreadSymbols();}}
+for(const r of records){const custom=Boolean(customIconForRecord(r));const marker=L.marker([r.lat,r.lng],{riseOnHover:true,title:r.name,alt:r.name,icon:markerIconForRecord(r,[r]),pane:'markerPane'});marker.bindTooltip(`${esc(r.name)}${r.precision==="localidad"?" · Ubicación aproximada":""}`,{direction:'top',offset:[0,custom?0:-14]});marker.on('click',()=>openRecord(r.id));marker.bcRecord=r;clusters.addLayer(marker);markers.set(r.id,marker);}if(fit&&records.length)fitRecords(records);spreadSymbols();}}
 function fitRecords(records=filteredRecords()){if(!records.length)return;map.fitBounds(records.map(r=>[r.lat,r.lng]),{padding:[35,35],maxZoom:11,animate:false});}
 function initMap(){if(!window.L){$('#map').innerHTML='<p class="empty-state">El mapa necesita que el navegador permita ejecutar JavaScript.</p>';return;}map=L.map('map',{scrollWheelZoom:false,maxZoom:18,minZoom:6,zoomSnap:0.25,maxBounds:regionalBounds,maxBoundsViscosity:1,zoomAnimation:false}).setView([-32.8,-71],8);map.createPane('estandartesPane');map.getPane('estandartesPane').style.zIndex=660;customMarkersLayer=L.layerGroup().addTo(map);let baseLayer;const raster=()=>{if(baseLayer)map.removeLayer(baseLayer);baseLayer=L.tileLayer('https://tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'Datos © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM · Estilo © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'}).addTo(map);};
  try{const canvas=document.createElement('canvas');const gl=canvas.getContext('webgl2')||canvas.getContext('webgl');if(!gl||!L.maplibreGL)raster();else{baseLayer=L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty',attribution:'© <a href="https://openfreemap.org">OpenFreeMap</a> · © <a href="https://www.openmaptiles.org">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);const glMap=baseLayer.getMaplibreMap?.();let failed=false;glMap?.on('error',()=>{if(!failed){failed=true;raster();}});}}catch{raster();}
@@ -2351,7 +2342,7 @@ function openRecord(id){
  if(secondary) id=secondary.primaryRecordId;
  const point = festivalMapPoints.find(p => p.recordId === id);
  const linked = point?.recordId && state.records.find(r => r.id === point.recordId);
- const r=linked ? {...linked,lat:point.lat,lng:point.lng,precision:'exacta'} : state.records.find(x=>x.id===id);if(!r)return;const related=sorted(state.records.filter(x=>inCatalog(x)&&x.communeCode===r.communeCode&&x.id!==r.id));const associated=r.type==='baile'?state.records.filter(f=>f.type==='fiesta'&&(f.participantIds||[]).includes(r.id)):state.records.filter(b=>(r.participantIds||[]).includes(b.id));
+ const r=linked ? primaryLocation(linked,point) : state.records.find(x=>x.id===id);if(!r)return;const related=sorted(state.records.filter(x=>inCatalog(x)&&x.communeCode===r.communeCode&&x.id!==r.id));const associated=r.type==='baile'?state.records.filter(f=>f.type==='fiesta'&&(f.participantIds||[]).includes(r.id)):state.records.filter(b=>(r.participantIds||[]).includes(b.id));
  const facts=[['Comuna',locationCommunes(r)],['Provincia',r.province],['Región',r.region],...(r.locality?[['Localidad',r.locality]]:[]),...(r.type==='baile' && r.precision==='localidad'?[['Ubicación','Referencia de localidad. Punto exacto pendiente de confirmación.']]:[]),...(r.type==='fiesta'&&r.month?[['Mes',months[r.month]]]:[]),...(r.date?[['Fecha',new Date(r.date+'T12:00:00').toLocaleDateString('es-CL')]]:[])];
  $('#record-detail').innerHTML=`${r.photoUrl?`<img class="detail-photo" src="${esc(r.photoUrl)}" alt="${esc(r.name)}">`:''}<header class="detail-head"><div class="record-ident">${badge(r)}<span>${r.type==='baile'?'Baile chino':'Fiesta'}</span></div><h2>${esc(r.name)}</h2><p>${esc(locationCommunes(r))} · ${esc(r.region)}</p></header><div class="detail-body"><dl class="detail-facts">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${paragraphs(r.history||r.description)}${r.videoUrl?`<a class="text-link" target="_blank" rel="noreferrer" href="${esc(safeHref(r.videoUrl))}">Ver video ↗</a>`:''}${associated.length?`<h3 class="detail-section-title">${r.type==='baile'?'Festividades asociadas':'Agrupaciones participantes'}</h3><div class="related-list">${associated.map(x=>`<button data-open-record="${esc(x.id)}">${badge(x)}${esc(x.name)} ↗</button>`).join('')}</div>`:''}${related.length?`<h3 class="detail-section-title">Del mismo territorio</h3><div class="related-list">${related.slice(0,8).map(x=>`<button data-open-record="${esc(x.id)}">${badge(x)}<span>${esc(x.name)}<small class="card-type">${x.type==='baile'?'Baile chino':'Fiesta'}</small></span> ↗</button>`).join('')}</div>`:''}${r.source?`<p class="source-link">Fuente: ${esc(r.source)}</p>`:''}</div><footer class="detail-actions">${hasMapPoint(r)?festivalLocations(r)||`<button class="button" data-locate="${esc(r.id)}">Ubicar en el mapa ↗</button>`:'<small>Sin coordenadas confirmadas</small>'}${user?`<button class="button secondary" data-edit-record="${esc(r.id)}">Editar ficha</button>`:''}</footer>`;showDialog('record-dialog');}
 function locateRecord(id){const r=mapRecords().find(record=>record.id===id);if(!r)return;Object.assign(filters,{scope:'',type:r.type,region:r.region,province:r.province,commune:r.communeCode,query:'',month:''});renderFilterOptions();renderRecords(false);closeDialog('record-dialog');$('#mapa').scrollIntoView({behavior:'smooth'});setTimeout(()=>{map.invalidateSize();map.setView([r.lat,r.lng],13,{animate:false});const marker=markers.get(id);if(marker){spreadSymbols();marker.setZIndexOffset(1500);marker.openTooltip();}},250);}
@@ -2424,7 +2415,7 @@ function attachPlaceEditor(form, record) {
  function coordinatesValid(a,b){return Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a)<=90&&Math.abs(b)<=180;}
  function select(a,b,center=false){
   if(!coordinatesValid(a,b)){message.textContent='Revisa el rango de las coordenadas.';return;}
-  lat.value=a.toFixed(6);lng.value=b.toFixed(6);precision.value='exacta';pin.setLatLng([a,b]);
+  lat.value=String(a);lng.value=String(b);form.dataset.locationChanged='1';precision.value='exacta';pin.setLatLng([a,b]);
   if(center)picker.setView([a,b],Math.max(15,picker.getZoom()),{animate:false});
   message.textContent='Lugar seleccionado. Presiona Guardar ficha para conservarlo.';
  }
@@ -2438,7 +2429,7 @@ function attachPlaceEditor(form, record) {
  }
  $('#apply-pair',area).onclick=applyPair;
  pair.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();applyPair();}};
- for(const input of [lat,lng]) input.addEventListener('input',()=>{precision.value='exacta';if(lat.value&&lng.value&&coordinatesValid(+lat.value,+lng.value)){pin.setLatLng([+lat.value,+lng.value]);picker.panTo(pin.getLatLng());}});
+ for(const input of [lat,lng]) input.addEventListener('input',()=>{form.dataset.locationChanged='1';precision.value='exacta';if(lat.value&&lng.value&&coordinatesValid(+lat.value,+lng.value)){pin.setLatLng([+lat.value,+lng.value]);picker.panTo(pin.getLatLng());}});
  form.addEventListener('change',e=>{if(['precision','communeCode'].includes(e.target.name))queueMicrotask(()=>{if(lat.value&&lng.value){pin.setLatLng([+lat.value,+lng.value]);picker.panTo(pin.getLatLng());}});});
  const iconBox=document.createElement('section');
  iconBox.className='place-editor full';
@@ -2477,8 +2468,8 @@ function attachPlaceEditor(form, record) {
  }
  dialog.addEventListener('close',disposePicker);
 }
-function openEditor(id='',kind='baile'){const original=state.records.find(r=>r.id===id);const defaultT=state.territories.find(t=>t.code===filters.commune)||state.territories.find(t=>t.name==='Putaendo')||state.territories[0];const r=original||{type:kind,name:'',communeCode:defaultT.code,locality:'',lat:defaultT.lat,lng:defaultT.lng,precision:'comuna',month:0,date:'',history:'',source:'',photoUrl:'',videoUrl:'',color:'',participantIds:[],revision:0};const baileRelations=state.records.filter(f=>f.type==='fiesta'&&(f.participantIds||[]).includes(id)).map(f=>f.id);const possible=sorted(state.records.filter(x=>x.type!==(r.type)));$('#editor-body').innerHTML=`<form id="record-editor" data-record-id="${esc(id)}" data-type="${r.type}" data-revision="${r.revision}"><header class="editor-header"><h2>${id?'Editar':'Agregar'} ${r.type==='baile'?'baile':'fiesta'}</h2><button type="button" data-close="editor-dialog" aria-label="Cerrar editor">×</button></header><div class="editor-content"><div class="form-grid">${field('Nombre *','name',r.name,{full:true,required:true})}${field('Comuna *','communeCode',r.communeCode,{optionsHTML:options([...state.territories].sort((a,b)=>a.name.localeCompare(b.name,'es')).map(t=>({value:t.code,label:`${t.name} · ${t.region}`})),r.communeCode,'Sin comuna indicada')})}${field('Localidad','locality',r.locality)}${field('Precisión de la ubicación','precision',r.precision,{optionsHTML:options([{value:'comuna',label:'Referencia comunal'},{value:'localidad',label:'Referencia de localidad'},{value:'exacta',label:'Coordenadas del lugar'}],r.precision)})}${field('Color de la ficha','color',r.color||'#ad4c34',{type:'color',attributes:!id?'data-auto-color="true"':''})}${field('Latitud','lat',r.lat,{type:'number',attributes:'step="any" min="-90" max="90" required'})}${field('Longitud','lng',r.lng,{type:'number',attributes:'step="any" min="-180" max="180" required'})}${r.type==='fiesta'?field('Mes','month',r.month,{optionsHTML:options(months.map((m,i)=>({value:i,label:m})),r.month)})+field('Fecha exacta, si está confirmada','date',r.date,{type:'date'}):''}${field('Historia y antecedentes','history',r.history||r.description,{full:true,textarea:true})}${field('Fuente de la información','source',r.source,{full:true})}${field('Imagen de la ficha','photoUrl',r.photoUrl,{full:true})}<label class="full">Cargar imagen<input type="file" id="record-photo-upload" accept="image/png,image/jpeg,image/webp"></label>${field('Enlace de video','videoUrl',r.videoUrl,{full:true,type:'url'})}<div class="full"><label for="participant-search">${r.type==='fiesta'?'Agrupaciones participantes':'Fiestas en que participa'}</label><small>Marca solo relaciones conocidas o confirmadas por la agrupación.</small><input type="search" id="participant-search" placeholder="Buscar una asociación"><div class="participants">${possible.map(x=>`<label data-participant-name="${esc(normalize(x.name+' '+x.commune))}"><input type="checkbox" name="relations" value="${esc(x.id)}" ${(r.type==='fiesta'?(r.participantIds||[]):baileRelations).includes(x.id)?'checked':''}><span>${esc(x.name)} · ${esc(x.commune)}</span></label>`).join('')}</div></div></div><p class="form-status" id="editor-status" role="alert"></p></div><footer class="editor-footer"><button type="button" data-close="editor-dialog">Cancelar</button><button class="button" type="submit">Guardar ficha</button></footer></form>`;showDialog('editor-dialog');attachPlaceEditor($('#record-editor'),r);}
-async function saveRecord(event){event.preventDefault();const form=event.target;if(!form.reportValidity())return;const button=$('button[type=submit]',form),r=Object.fromEntries(new FormData(form));r.markerImage=form.dataset.markerImage||'';r.type=form.dataset.type;r.revision=Number(form.dataset.revision);r.lat=Number(r.lat);r.lng=Number(r.lng);r.month=Number(r.month||0);r[r.type==='fiesta'?'participantIds':'fiestaIds']=[...new FormData(form).getAll('relations')];delete r.relations;if(!form.dataset.recordId&&form.elements.color.dataset.autoColor==='true')delete r.color;button.disabled=true;try{await request('/api/admin/records'+(form.dataset.recordId?'/'+form.dataset.recordId:''),{method:form.dataset.recordId?'PUT':'POST',body:r});
+function openEditor(id='',kind='baile'){const original=primaryLocation(state.records.find(r=>r.id===id),festivalMapPoints.find(p=>p.recordId===id));const defaultT=state.territories.find(t=>t.code===filters.commune)||state.territories.find(t=>t.name==='Putaendo')||state.territories[0];const r=original||{type:kind,name:'',communeCode:defaultT.code,locality:'',lat:defaultT.lat,lng:defaultT.lng,precision:'comuna',month:0,date:'',history:'',source:'',photoUrl:'',videoUrl:'',color:'',participantIds:[],revision:0};const baileRelations=state.records.filter(f=>f.type==='fiesta'&&(f.participantIds||[]).includes(id)).map(f=>f.id);const possible=sorted(state.records.filter(x=>x.type!==(r.type)));$('#editor-body').innerHTML=`<form id="record-editor" data-record-id="${esc(id)}" data-type="${r.type}" data-revision="${r.revision}"><header class="editor-header"><h2>${id?'Editar':'Agregar'} ${r.type==='baile'?'baile':'fiesta'}</h2><button type="button" data-close="editor-dialog" aria-label="Cerrar editor">×</button></header><div class="editor-content"><div class="form-grid">${field('Nombre *','name',r.name,{full:true,required:true})}${field('Comuna *','communeCode',r.communeCode,{optionsHTML:options([...state.territories].sort((a,b)=>a.name.localeCompare(b.name,'es')).map(t=>({value:t.code,label:`${t.name} · ${t.region}`})),r.communeCode,'Sin comuna indicada')})}${field('Localidad','locality',r.locality)}${field('Precisión de la ubicación','precision',r.precision,{optionsHTML:options([{value:'comuna',label:'Referencia comunal'},{value:'localidad',label:'Referencia de localidad'},{value:'exacta',label:'Coordenadas del lugar'}],r.precision)})}${field('Color de la ficha','color',r.color||'#ad4c34',{type:'color',attributes:!id?'data-auto-color="true"':''})}${field('Latitud','lat',r.lat,{type:'number',attributes:'step="any" min="-90" max="90" required'})}${field('Longitud','lng',r.lng,{type:'number',attributes:'step="any" min="-180" max="180" required'})}${r.type==='fiesta'?field('Mes','month',r.month,{optionsHTML:options(months.map((m,i)=>({value:i,label:m})),r.month)})+field('Fecha exacta, si está confirmada','date',r.date,{type:'date'}):''}${field('Historia y antecedentes','history',r.history||r.description,{full:true,textarea:true})}${field('Fuente de la información','source',r.source,{full:true})}${field('Imagen de la ficha','photoUrl',r.photoUrl,{full:true})}<label class="full">Cargar imagen<input type="file" id="record-photo-upload" accept="image/png,image/jpeg,image/webp"></label>${field('Enlace de video','videoUrl',r.videoUrl,{full:true,type:'url'})}<div class="full"><label for="participant-search">${r.type==='fiesta'?'Agrupaciones participantes':'Fiestas en que participa'}</label><small>Marca solo relaciones conocidas o confirmadas por la agrupación.</small><input type="search" id="participant-search" placeholder="Buscar una asociación"><div class="participants">${possible.map(x=>`<label data-participant-name="${esc(normalize(x.name+' '+x.commune))}"><input type="checkbox" name="relations" value="${esc(x.id)}" ${(r.type==='fiesta'?(r.participantIds||[]):baileRelations).includes(x.id)?'checked':''}><span>${esc(x.name)} · ${esc(x.commune)}</span></label>`).join('')}</div></div></div><p class="form-status" id="editor-status" role="alert"></p></div><footer class="editor-footer"><button type="button" data-close="editor-dialog">Cancelar</button><button class="button" type="submit">Guardar ficha</button></footer></form>`;showDialog('editor-dialog');attachPlaceEditor($('#record-editor'),r);}
+async function saveRecord(event){event.preventDefault();const form=event.target;if(!form.reportValidity())return;const button=$('button[type=submit]',form),r=Object.fromEntries(new FormData(form));r.markerImage=form.dataset.markerImage||'';r.type=form.dataset.type;r.revision=Number(form.dataset.revision);r.lat=Number(r.lat);r.lng=Number(r.lng);if(form.dataset.locationChanged)r.manualLocation=true;r.month=Number(r.month||0);r[r.type==='fiesta'?'participantIds':'fiestaIds']=[...new FormData(form).getAll('relations')];delete r.relations;if(!form.dataset.recordId&&form.elements.color.dataset.autoColor==='true')delete r.color;button.disabled=true;try{await request('/api/admin/records'+(form.dataset.recordId?'/'+form.dataset.recordId:''),{method:form.dataset.recordId?'PUT':'POST',body:r});
 if(r.type==='fiesta' && r.month){
  calendarMonth=r.month;
  const territory=$('#calendar-territory');
